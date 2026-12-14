@@ -54,6 +54,11 @@ class RemoteService : Service() {
             val url: String?,
             /** True until the first ADB connect attempt has finished. */
             val starting: Boolean = false,
+            /**
+             * A connect, at start or later, ran out of time on "Allow USB debugging?" (dismissed
+             * or not answered). ADB stays refused until Stop and Start.
+             */
+            val adbNotAuthorized: Boolean = false,
         )
         @Volatile var currentStatus: StatusSnapshot? = null
             private set
@@ -76,19 +81,22 @@ class RemoteService : Service() {
     private var wakeLock:  PowerManager.WakeLock? = null
     private var wifiLock:  WifiManager.WifiLock? = null
 
+    /** What the notification says now. Main thread only. */
+    private var notificationText = "Starting…"
+
     // ─────────────────────────────────────────────────────────────────────────
 
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "Service creating")
 
-        adb        = AdbController(this)
+        adb        = AdbController(this, onAuthTimedOut = ::showAdbNotAuthorized)
         httpServer = HttpServer(this, adb, HttpServerSettings.load(this))
         val kodiAction = wakeAndLaunchKodiAction()
         yatseStarter = YatseStarter(serviceScope) { kodiAction.run() }
 
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Starting…", null))
+        startForeground(NOTIFICATION_ID, buildNotification(notificationText, null))
         acquireLocks()
         publishStatus(StatusSnapshot(serverRunning = true, adbConnected = false, url = null, starting = true))
         // Independent from HTTP startup so a UDP bind failure cannot disable the web remote,
@@ -153,8 +161,10 @@ class RemoteService : Service() {
 
             // 2. Connect to ADB loopback even when HTTP is unavailable. The UDP
             // listener is independent and still needs the fixed wake/Kodi action.
-            val adbOk = adb.connect()
-            Log.i(TAG, "ADB loopback connected: $adbOk")
+            // Gives up after AdbController.AUTH_TIMEOUT_MS if the prompt is not accepted.
+            val adbResult = adb.connect()
+            val adbOk = adbResult == AdbController.ConnectResult.CONNECTED
+            Log.i(TAG, "ADB loopback: $adbResult")
 
             // 3. Get LAN IP for notification / broadcast
             val ip = getLanIp()
@@ -171,7 +181,12 @@ class RemoteService : Service() {
             publishOnMain(
                 notificationText,
                 adbOk,
-                StatusSnapshot(serverRunning = true, adbConnected = adbOk, url = url),
+                StatusSnapshot(
+                    serverRunning = true,
+                    adbConnected = adbOk,
+                    url = url,
+                    adbNotAuthorized = adbResult == AdbController.ConnectResult.NOT_AUTHORIZED,
+                ),
             )
         }
     }
@@ -183,8 +198,25 @@ class RemoteService : Service() {
     private suspend fun publishOnMain(notificationText: String, adbOk: Boolean?, status: StatusSnapshot) {
         withContext(Dispatchers.Main) {
             ensureActive()
+            this@RemoteService.notificationText = notificationText
             updateNotification(notificationText, adbOk)
             publishStatus(status)
+        }
+    }
+
+    /**
+     * A connect after the start, from the web remote or the Yatse/Kore action, ran out of time
+     * on "Allow USB debugging?". AdbController refuses every command from then on until Stop and
+     * Start, so the TV has to say that instead of the status from the start, which may even be
+     * "connected". A time-out during the start itself is published by startServerAsync.
+     */
+    private fun showAdbNotAuthorized() {
+        serviceScope.launch(Dispatchers.Main) {
+            ensureActive()
+            val status = currentStatus ?: return@launch
+            if (status.starting) return@launch
+            updateNotification(notificationText, adbOk = false)
+            publishStatus(status.copy(adbConnected = false, adbNotAuthorized = true))
         }
     }
 
