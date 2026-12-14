@@ -27,7 +27,14 @@ import java.util.concurrent.atomic.AtomicBoolean
  * approve it once; [connect] waits up to [AUTH_TIMEOUT_MS] for that.
  * The RSA key pair is saved in app-private storage and reused on subsequent runs.
  */
-class AdbController(private val context: Context) {
+class AdbController(
+    private val context: Context,
+    /**
+     * Called when a [connect] runs out of time on "Allow USB debugging?", on the thread that
+     * was connecting and with the controller's lock held: hand the work off, do not block.
+     */
+    private val onAuthTimedOut: () -> Unit = {},
+) {
 
     /** How a [connect] attempt ended. */
     enum class ConnectResult {
@@ -78,6 +85,20 @@ class AdbController(private val context: Context) {
         private const val NOT_AUTHORIZED_MESSAGE =
             "ADB not authorized — on the TV press Stop Server, then Start Server, and accept \"Allow USB debugging?\""
 
+        /**
+         * What [connect] answers without opening a socket, or null when it has to open one.
+         * It is asked with the lock held, so after any connect that held it has finished: at
+         * start the web remote's first request can reach [shell] just before the service's
+         * own connect, and the one that waited must not put up another prompt.
+         */
+        internal fun settledConnectResult(closed: Boolean, authTimedOut: Boolean, connected: Boolean): ConnectResult? =
+            when {
+                closed       -> ConnectResult.FAILED
+                authTimedOut -> ConnectResult.NOT_AUTHORIZED
+                connected    -> ConnectResult.CONNECTED
+                else         -> null
+            }
+
         /** One daemon thread for the whole process; it only ever closes a socket. */
         private val authTimeouts: ScheduledExecutorService by lazy {
             ScheduledThreadPoolExecutor(1) { task ->
@@ -100,8 +121,8 @@ class AdbController(private val context: Context) {
     @Volatile private var closed = false
 
     /**
-     * Set once a [connect] ran out of time on "Allow USB debugging?". [shell] then fails at
-     * once instead of reconnecting: every new connection with a key the TV does not trust
+     * Set once a [connect] ran out of time on "Allow USB debugging?". [connect] and [shell] then
+     * fail at once instead of reconnecting: every new connection with a key the TV does not trust
      * asks for another prompt, and the web remote polls every few seconds. adbd queues those
      * behind an open one and shows them later, even for connections long gone. A new start of
      * the service (Stop Server, Start Server) gets a new controller, which asks once again.
@@ -140,7 +161,7 @@ class AdbController(private val context: Context) {
     /** Connect to the loopback ADB daemon. */
     fun connect(): ConnectResult {
         synchronized(lock) {
-            if (closed) return ConnectResult.FAILED
+            settledConnectResult(closed, authTimedOut, connection != null)?.let { return it }
             val socket = Socket()
             pendingSocket = socket
             return try {
@@ -156,11 +177,18 @@ class AdbController(private val context: Context) {
                 Log.i(TAG, "ADB loopback connected ($ADB_HOST:$ADB_PORT)")
                 ConnectResult.CONNECTED
             } catch (e: ConnectDeadline.Expired) {
-                Log.w(TAG, "ADB connect: \"Allow USB debugging?\" not accepted within ${AUTH_TIMEOUT_MS / 1000} s")
-                authTimedOut = true
                 runCatching { socket.close() }
                 connection = null
-                ConnectResult.NOT_AUTHORIZED
+                if (closed) {
+                    // Stop came at the same moment as the time limit.
+                    Log.i(TAG, "ADB connect cancelled")
+                    ConnectResult.FAILED
+                } else {
+                    Log.w(TAG, "ADB connect: \"Allow USB debugging?\" not accepted within ${AUTH_TIMEOUT_MS / 1000} s")
+                    authTimedOut = true
+                    onAuthTimedOut()
+                    ConnectResult.NOT_AUTHORIZED
+                }
             } catch (e: Exception) {
                 // disconnect() closes the socket of a connect still waiting: that is Stop, not a failure.
                 if (closed) Log.i(TAG, "ADB connect cancelled") else Log.e(TAG, "ADB connect failed: ${e.message}")
