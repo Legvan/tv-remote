@@ -152,7 +152,8 @@ release APK, from exactly the tagged commit:
 5. F-Droid picks up new tags automatically via `AutoUpdateMode: Version` — no MR needed. It rebuilds the
    tag and publishes the attached APK if its own build is identical apart from the signature.
 
-The Play Store AAB is still built by hand (`./gradlew bundleRelease`, see `tv-remote-apk/PLAY_STORE_PUBLISHING.md`).
+Google Play publishing was dropped on 2026-12-21: the 12-tester / 14-day closed test required of new personal
+accounts was never completed. F-Droid and GitHub Releases are the only channels; no AAB is built.
 
 **Actions → Release APK → Run workflow** rebuilds a published release (default: the latest) without signing
 and compares it with its APK. It uses no secrets and publishes nothing. A pull request that changes the
