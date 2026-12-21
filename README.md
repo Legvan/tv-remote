@@ -5,7 +5,7 @@ A web-based remote control for **Android TV / Google TV** devices, controlled ov
 Works with any Google TV or Android TV device — TCL, Sony, Philips, Hisense, Nvidia Shield, Chromecast with Google TV, and more.
 
 > [!IMPORTANT]
-> **Got the app from F-Droid, Google Play or the APK? Install it on the TV, not on your phone.**
+> **Got the app from F-Droid or the APK? Install it on the TV, not on your phone.**
 > The app runs on the Android TV / Google TV itself. Your phone needs no app: it opens
 > `http://<TV-IP>:8080` in its browser, and the TV shows the exact address once you press
 > **Start Server**. Setup steps: [On-device APK](#on-device-apk).
@@ -131,7 +131,8 @@ All ADB communication is **direct TCP** (no system `adb` daemon needed — pure 
 - Foreground service + WakeLock keeps the server alive
 - Uses [AdbLib](https://github.com/cgutman/AdbLib) loopback to inject key events (no root needed)
 - Listens for Yatse's fixed remote-start message or Kore's Wake-on-LAN packet on UDP port 5600 and wakes/launches Kodi
-- Available on the [Google Play Store](https://play.google.com/store/apps/details?id=com.porter.tvremote)
+- Available on [F-Droid](https://f-droid.org/packages/com.porter.tvremote/) and as a signed APK in
+  [GitHub Releases](https://github.com/Legvan/tv-remote/releases). It is not on Google Play.
 
 ### Setup
 

@@ -150,14 +150,14 @@ tv-remote-apk/
 │   └── build.gradle.kts
 ├── build.gradle.kts
 ├── settings.gradle.kts
-├── store-assets/                      ← Play Store upload assets (ready)
+├── store-assets/                      ← store graphics made for Play (Play dropped 2026-12-21)
 │   ├── icon_512.png                   ← 512×512 app icon
 │   ├── feature_graphic_1024x500.png   ← 1024×500 feature graphic
 │   ├── screenshot_tv_1920x1080.png    ← TV screenshot (real)
 │   ├── screenshot_phone1.png          ← phone screenshot (lifestyle)
 │   ├── screenshot_phone2.png          ← phone screenshot (real UI)
 │   └── tv_banner_320x180.png          ← TV launcher banner
-├── PLAY_STORE_PUBLISHING.md           ← step-by-step publishing guide + checklist
+├── PLAY_STORE_PUBLISHING.md           ← Play publishing guide (dropped 2026-12-21)
 └── SETUP.md                           ← this file
 ```
 

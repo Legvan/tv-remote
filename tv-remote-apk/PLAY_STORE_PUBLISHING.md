@@ -1,5 +1,11 @@
 # Google Play Store Publishing Guide
 
+> [!NOTE]
+> **Dropped on 2026-12-21.** The app never left internal testing: the closed test with 12 testers
+> for 14 days, required of personal developer accounts before production, was never completed.
+> The app ships only through F-Droid and GitHub Releases. This guide is kept as a record of what was
+> done, in case Play publishing is ever picked up again.
+
 Step-by-step guide for publishing the TV Remote app on Google Play Store.  
 Reflects current policy as of 2025/2026. Read completely before starting — some steps have long lead times.
 
